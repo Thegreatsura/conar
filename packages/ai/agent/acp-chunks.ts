@@ -18,7 +18,7 @@ export type AcpEvent =
 
 export const PLAN_TOOL = 'plan'
 
-/** WARN(security): The longest ask either device shows; the computer running the agent declines a longer one rather than show part of it. */
+/** WARN(security): The longest ask a box or chat shows; the computer running the agent offers a longer one whole only through its box's Show All. */
 export const ASK_DETAILS_LIMIT = 4000
 const OUTPUT_LIMIT = 4000
 

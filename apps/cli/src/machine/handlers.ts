@@ -23,7 +23,7 @@ import {
 import { MACHINE_PROTOCOL, machineKey } from '@tamery/shared/machine'
 import { machineLink } from '@tamery/shared/machine-link'
 import { SafeURL } from '@tamery/shared/net/safe-url'
-import { Clock, Context, Effect, Option, Result, Stream } from 'effect'
+import { Clock, Context, Effect, Option, PubSub, Result, Stream } from 'effect'
 
 import { Analytics } from '../analytics'
 import { Api } from '../api'
@@ -66,6 +66,8 @@ export class ThisMachine extends Context.Service<
   {
     /** WARN(contract): Only the desktop app runs agents; the CLI has none. */
     readonly agents: MachineAgents | null
+    /** WARN(security): Shared by the address and link handlers, so a browser giving up agents through either ends its turns on both. */
+    readonly agentsTakenBack: PubSub.PubSub<string>
     readonly approver: Approver
     readonly id: string
     /** WARN(security): Set only for requests the link carries, never from anything in the request. */
@@ -116,9 +118,14 @@ export const machineHandlers = MachineRpcs.toLayer(
       }
       return {
         agents: linkedAgents,
+        browserId: browser.id,
         from: pairing?.label ?? UNNAMED_BROWSER,
       }
     })
+
+    /** WARN(security): A browser giving up agents or disconnecting stops its turns already running, as turning them off here does. */
+    const takeBackAgents = (browserId: string) =>
+      Effect.asVoid(PubSub.publish(machine.agentsTakenBack, browserId))
 
     // WARN(security): Over the link the transcript comes only from an offer made in this same session, so a relay's own session cannot take the browser's.
     const takeTranscript = Effect.fn(function* takeTranscript({
@@ -338,7 +345,10 @@ export const machineHandlers = MachineRpcs.toLayer(
         }),
       ForgetMachineAgents: () =>
         Effect.andThen(Browser, ({ id }) =>
-          Effect.sync(() => pairings.setAgents(id, false))
+          Effect.andThen(
+            Effect.sync(() => pairings.setAgents(id, false)),
+            takeBackAgents(id)
+          )
         ),
       ListMachineAgents: () =>
         Effect.andThen(
@@ -455,11 +465,24 @@ export const machineHandlers = MachineRpcs.toLayer(
         }),
       RunMachineAgent: (input) =>
         Stream.unwrap(
-          reachAgents.pipe(
-            Effect.map(({ agents, from }) =>
-              agents ? agents.run(input, from) : Stream.fail(new AgentsOff())
-            )
-          )
+          Effect.gen(function* runMachineAgent() {
+            // WARN(race): Subscribed before the gate, so a browser giving agents up meanwhile still ends this turn.
+            const takenBack = yield* PubSub.subscribe(machine.agentsTakenBack)
+            const { agents, browserId, from } = yield* reachAgents
+            if (!agents) {
+              return Stream.fail(new AgentsOff())
+            }
+            return agents
+              .run(input, from)
+              .pipe(
+                Stream.interruptWhen(
+                  PubSub.take(takenBack).pipe(
+                    Effect.repeat({ until: (id) => id === browserId }),
+                    Effect.andThen(Effect.fail(new AgentsNotAllowed()))
+                  )
+                )
+              )
+          })
         ),
       SaveSecrets: (input) =>
         connections.save(input, allowAll).pipe(Effect.asVoid),
@@ -471,7 +494,10 @@ export const machineHandlers = MachineRpcs.toLayer(
       TrustHostKey: (input) => Effect.sync(() => hostKeys.trust(input)),
       UnpairBrowser: () =>
         Effect.andThen(Browser, ({ id }) =>
-          Effect.sync(() => pairings.remove(id))
+          Effect.andThen(
+            Effect.sync(() => pairings.remove(id)),
+            takeBackAgents(id)
+          )
         ),
     })
   })

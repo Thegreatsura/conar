@@ -36,11 +36,13 @@ export const AGENT_BUSY_ERROR =
 
 // WARN(sync): Names `MAX_TURNS` in apps/desktop/src/main/agents/agent-host.ts.
 export const AGENT_HOST_FULL_ERROR =
-  'That computer is already answering 3 chats from your other devices. Send this again when one of them ends.'
+  'That computer is already answering 3 chats. Try again when one ends.'
 
 const REFUSALS = new Set([
   AGENT_BUSY_ERROR,
   AGENT_HOST_FULL_ERROR,
+  // WARN(deprecated): What a desktop app before this one refuses a fourth chat with; remove after 2027-01.
+  'That computer is already answering 3 chats from your other devices. Send this again when one of them ends.',
   REMOTE_TEXT_TOO_LONG_ERROR,
 ])
 

@@ -144,16 +144,14 @@ export class MachineRefused extends Schema.TaggedError<MachineRefused>()(
 
 export class AgentsOff extends Schema.TaggedError<AgentsOff>()(
   'AgentsOff',
-  withMessage(
-    'That computer does not let your other devices use its agents. In Tamery there, turn on Settings → AI → Your other devices.'
-  ),
+  withMessage('Agents on that computer are off for your other devices.'),
   { httpApiStatus: 409 }
 ) {}
 
 export class AgentsNotAllowed extends Schema.TaggedError<AgentsNotAllowed>()(
   'AgentsNotAllowed',
   withMessage(
-    'That computer has not let this app chat with its agents. Allow it in Settings → Machines, then confirm on that computer.'
+    'Agents on that computer aren’t allowed here. Allow them in Settings → Machines.'
   ),
   { httpApiStatus: 403 }
 ) {}

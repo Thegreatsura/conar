@@ -49,7 +49,7 @@ const BLOCKS = {
   },
   offline: {
     buy: 'Open Settings → AI',
-    description: `Your coding agent runs in the Tamery desktop app on the computer you added it on. ${AGENT_REACH_HINT} Or turn on another provider.`,
+    description: `${AGENT_REACH_HINT} Or turn on another provider.`,
     section: 'ai',
     title: 'Your agent isn’t reachable here',
   },

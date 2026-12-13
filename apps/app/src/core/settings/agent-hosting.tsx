@@ -68,12 +68,12 @@ const describeHosting = ({
   status: AgentHostStatus
 }) => {
   if (!status.hosting) {
-    return 'Off. Agents added here answer only in Tamery on this computer.'
+    return 'Off: agents here answer only on this computer.'
   }
   if (!isMachineOn) {
-    return 'Needs Settings → Machines → This computer on, so your other devices can reach it.'
+    return 'Needs Settings → Machines → This computer on.'
   }
-  return 'Tamery on the web and your other computers that this one lets use its agents, once connected in Settings → Machines, can chat with agents added here. Every Allow is asked here.'
+  return 'Devices you allow can chat with agents here.'
 }
 
 export const AgentHostingSettings = () => {

@@ -124,9 +124,7 @@ const leadingAgents = Effect.fn(function* leadingAgents(
     }
     const model = catalog.value.models.find(({ series }) => series === pick)
     if (!model || !local.some((provider) => servesModel(provider, model))) {
-      return yield* unreached(
-        'does not run this model. Pick one it runs, or use any provider.'
-      )
+      return yield* unreached('doesn’t run this model.')
     }
     picked = model
   }

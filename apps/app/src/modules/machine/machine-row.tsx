@@ -122,8 +122,8 @@ const MachineAgentsRow = ({
       title={<>Agents on {name}</>}
       description={
         isNotAllowed
-          ? 'This app can’t chat with agents there yet. Allow it, then confirm on that computer.'
-          : 'This app can chat with agents added there.'
+          ? 'Not allowed yet. Allow, then confirm on that computer.'
+          : 'This app can chat with agents there.'
       }
     >
       {isNotAllowed ? (

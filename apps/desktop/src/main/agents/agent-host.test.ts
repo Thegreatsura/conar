@@ -1,4 +1,5 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 
 import type { AcpEvent } from '@tamery/ai/agent/acp-chunks'
@@ -22,10 +23,14 @@ let values: Record<string, unknown> = {}
 let windows = [1]
 const boxes: {
   answer: (response: number) => void
+  buttons: string[]
   detail: string
   message: string
 }[] = []
 const sent: { channel: string; payload: unknown }[] = []
+const notified: { body: string; title: string }[] = []
+const opened: { file: string; text: string }[] = []
+let focused = 0
 
 mock.module('../keys/private-store', () => ({
   createPrivateStore: ({
@@ -39,8 +44,17 @@ mock.module('../keys/private-store', () => ({
     },
   }),
 }))
+mock.module('../windows/notify', () => ({
+  notifyUnfocused: (notification: { body: string; title: string }) =>
+    notified.push(notification),
+}))
 mock.module('electron', () => ({
-  app: { focus: () => null, getPath: () => os.tmpdir() },
+  app: {
+    focus: () => {
+      focused += 1
+    },
+    getPath: () => os.tmpdir(),
+  },
   BrowserWindow: {
     fromWebContents: () => null,
     getAllWindows: () =>
@@ -57,16 +71,28 @@ mock.module('electron', () => ({
     showMessageBox: (
       _parent: unknown,
       {
+        buttons,
         detail,
         message,
         signal,
-      }: { detail: string; message: string; signal?: AbortSignal }
+      }: {
+        buttons: string[]
+        detail: string
+        message: string
+        signal?: AbortSignal
+      }
     ) => {
       const { promise, resolve } = Promise.withResolvers<{ response: number }>()
       const answer = (response: number) => resolve({ response })
       signal?.addEventListener('abort', () => answer(0))
-      boxes.push({ answer, detail, message })
+      boxes.push({ answer, buttons, detail, message })
       return promise
+    },
+  },
+  shell: {
+    openPath: (file: string) => {
+      opened.push({ file, text: readFileSync(file, 'utf-8') })
+      return Promise.resolve('')
     },
   },
 }))
@@ -139,6 +165,9 @@ beforeEach(() => {
   windows = [1]
   boxes.length = 0
   sent.length = 0
+  notified.length = 0
+  opened.length = 0
+  focused = 0
   cancelled = []
 })
 
@@ -154,13 +183,31 @@ test('an ask from another device is decided only by a box in main, showing what 
   const items = await turn
   expect(sent).toContainEqual({
     channel: 'agentHost.decided',
-    payload: { approved: true, kind: 'execute' },
+    payload: { approved: true, kind: 'execute', long: false, openedAll: false },
   })
   expect(items[0]).toMatchObject({
     event: { kind: 'permission' },
     kind: 'event',
   })
   expect(answerOf(items)).toEqual([{ kind: 'failed', message: 'allowed' }])
+})
+
+test('an ask from another device never takes focus: a notification without what it runs points to its box', async () => {
+  reply = askOnce
+  const turn = run()
+  const box = await nextBox()
+  expect(box?.buttons).toEqual(['Don’t Allow', 'Allow'])
+  expect(focused).toBe(0)
+  expect(notified).toEqual([
+    {
+      body: 'From Chrome on a MacBook. Click to answer.',
+      title: 'Your agent asks for your permission',
+    },
+  ])
+  box?.answer(0)
+  expect(answerOf(await turn)).toEqual([
+    { kind: 'failed', message: 'declined' },
+  ])
 })
 
 test('with no window to ask in, an ask from another device is declined', async () => {
@@ -172,16 +219,28 @@ test('with no window to ask in, an ask from another device is declined', async (
   expect(boxes).toHaveLength(0)
 })
 
-test('an ask too long to show whole is declined without a box', async () => {
+test('an ask too long to show whole shows its start, opens whole on Show All, and is asked again', async () => {
+  const command = `echo ${'x'.repeat(5000)} end`
   reply = (send, decide) =>
-    askOnce(send, decide, {
-      ...toolCall,
-      rawInput: { command: `echo ${'x'.repeat(5000)}` },
-    })
-  expect(answerOf(await run())).toEqual([
-    { kind: 'failed', message: 'declined' },
-  ])
-  expect(boxes).toHaveLength(0)
+    askOnce(send, decide, { ...toolCall, rawInput: { command } })
+  const turn = run()
+  const box = await nextBox()
+  expect(box?.buttons).toEqual(['Don’t Allow', 'Allow', 'Show All…'])
+  expect(box?.detail).toContain('/work/build')
+  expect(box?.detail).not.toContain(' end')
+  expect(box?.detail).toMatch(/[\d,]+ more characters in Show All\./u)
+  box?.answer(2)
+  const again = await nextBox(2)
+  expect(opened).toHaveLength(1)
+  expect(opened[0]?.text).toContain(command)
+  expect(again?.detail).toBe(box?.detail)
+  again?.answer(1)
+  expect(answerOf(await turn)).toEqual([{ kind: 'failed', message: 'allowed' }])
+  expect(existsSync(opened[0]?.file ?? '')).toBe(false)
+  expect(sent).toContainEqual({
+    channel: 'agentHost.decided',
+    payload: { approved: true, kind: 'execute', long: true, openedAll: true },
+  })
 })
 
 const SECRET = ['sk', 'ant', 'api03', 'Zr8hQ2vX5nT1mK9pL4wB7cY0dF3gH6jA'].join(
@@ -263,8 +322,7 @@ test('a turn that goes quiet for 10 minutes is stopped on this computer', async 
   expect(answerOf(items)).toEqual([
     {
       kind: 'failed',
-      message:
-        'Your agent sent nothing for 10 minutes, so the computer running it stopped it.',
+      message: 'Your agent sent nothing for 10 minutes, so it was stopped.',
     },
   ])
   expect(cancelled).toEqual([prompt.chatId])

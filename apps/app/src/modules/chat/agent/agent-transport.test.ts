@@ -11,6 +11,7 @@ import {
 import type { RemoteAgentItem } from '@tamery/shared/ai/remote-agent'
 import { REMOTE_TEXT_TOO_LONG_ERROR } from '@tamery/shared/ai/remote-agent'
 import { Conflict } from '@tamery/shared/errors/http'
+import { AgentsNotAllowed } from '@tamery/shared/errors/machine'
 import { Effect, Layer, ManagedRuntime, Stream } from 'effect'
 
 const limitsModule = await import('@tamery/ai/limits')
@@ -614,6 +615,16 @@ test('Stop while the question is still saving never starts the agent on the othe
 
   expect(saved).toHaveLength(1)
   expect(runs).toBe(0)
+})
+
+test('a turn ended because this device gave up the other computer’s agents says so, with no failure of the agent', async () => {
+  const remote = makeRemoteAgent(() => Stream.fail(new AgentsNotAllowed()))
+
+  await expect(Array.fromAsync(await send(false, remote))).rejects.toThrow(
+    new AgentsNotAllowed().message
+  )
+  expect(fallBack).not.toHaveBeenCalled()
+  expect(recorded).toHaveLength(0)
 })
 
 test('a turn the other computer ends without an answer fails and hands the turn on', async () => {

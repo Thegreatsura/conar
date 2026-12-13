@@ -8,7 +8,7 @@ const HISTORY_LENGTH = 30_000
 export const REMOTE_MESSAGE_LENGTH = 1000
 const ID_LENGTH = 200
 
-export const REMOTE_TEXT_TOO_LONG_ERROR = `An agent on another computer takes up to ${TEXT_LENGTH.toLocaleString('en-US')} characters at once. Shorten the message, then send it again.`
+export const REMOTE_TEXT_TOO_LONG_ERROR = `Too long for an agent on another computer: keep it under ${TEXT_LENGTH.toLocaleString('en-US')} characters.`
 
 export const isRemoteTextTooLong = (text: string) => text.length > TEXT_LENGTH
 

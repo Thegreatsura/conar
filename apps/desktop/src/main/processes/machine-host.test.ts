@@ -73,6 +73,7 @@ mock.module('../keys/private-store', () => ({
   }),
 }))
 let windows = [1, 2]
+mock.module('../windows/notify', () => ({ notifyUnfocused: () => null }))
 mock.module('electron', () => ({
   app: { focus: () => null, getPath: () => userData },
   BrowserWindow: {
@@ -103,6 +104,7 @@ mock.module('electron', () => ({
       return promise
     },
   },
+  shell: { openPath: () => Promise.resolve('') },
   safeStorage: {
     decryptStringAsync: (sealed: Buffer) =>
       Promise.resolve({ result: sealed.toString() }),
@@ -418,7 +420,7 @@ test('a pairing over the link gets agents only from their own unticked box', asy
   }
 
   expect(await approve('queries', true, false)).toBe(
-    'Also let it chat with agents on this computer'
+    'Also let it chat with agents here'
   )
   expect(await approve('agents', true, true)).toBeDefined()
   expect(await approve('direct', false, true)).toBeUndefined()

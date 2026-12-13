@@ -75,8 +75,7 @@ export const makeRemoteAgent = <E, R>(
         ? STOPPED
         : {
             kind: 'failed' as const,
-            message:
-              'The computer running this agent stopped the answer. Agents there may have been turned off for your other devices.',
+            message: 'The computer running this agent stopped the answer.',
           }
     }),
   }

@@ -328,9 +328,11 @@ export const sendToAgent = ({
             }
             const { failure } = spoke
             const status = getFailureStatus(failure)
-            // WARN(race): A refused turn (chat answering elsewhere or gone on, computer full, message too long) is sent again by the user, never the next provider.
+            // WARN(race): A refused turn (chat busy or gone on, computer full, text too long, agents given up) is sent again by the user, never the next provider.
             const isBusy =
-              isTurnRefused(failure) || Predicate.isTagged(failure, 'Conflict')
+              isTurnRefused(failure) ||
+              Predicate.isTagged(failure, 'Conflict') ||
+              Predicate.isTagged(failure, 'AgentsNotAllowed')
             if (!isBusy) {
               // WARN(race): Before the error, whose partial answer is saved as a success: the later status wins.
               yield* recordFailure({ id: provider.id, startedAt, status })
