@@ -98,12 +98,12 @@ const setOption = (series: string, option: ChatModelOptions) => {
 }
 
 export const ModelPicker = ({ chatId }: { chatId: string }) => {
-  const { data, isError } = useChatModels()
   const { data: providers = [] } = useQuery({
     ...aiProvidersQueryOptions,
     throwOnError: false,
   })
   const agentIds = useReachableAgentIds(providers)
+  const { data, isError } = useChatModels(agentIds)
   const pinned = getPinnedProvider(
     providers,
     chatId,

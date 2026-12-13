@@ -5,10 +5,13 @@ import { makeRemoteAgent } from '@tamery/chat/remote-agent'
 import type { AgentReport } from '@tamery/shared/ai/agent-report'
 import {
   AGENT_BUSY_ERROR,
+  AGENT_HOST_FULL_ERROR,
   AGENT_SIGNED_OUT_ERROR,
 } from '@tamery/shared/ai/provider'
 import type { RemoteAgentItem } from '@tamery/shared/ai/remote-agent'
+import { REMOTE_TEXT_TOO_LONG_ERROR } from '@tamery/shared/ai/remote-agent'
 import { Conflict } from '@tamery/shared/errors/http'
+import { AgentsNotAllowed } from '@tamery/shared/errors/machine'
 import { Effect, Layer, ManagedRuntime, Stream } from 'effect'
 
 const limitsModule = await import('@tamery/ai/limits')
@@ -339,6 +342,51 @@ test('a chat another window is answering is no failure of the agent', async () =
   expect(recorded).toHaveLength(0)
 })
 
+test('a computer already answering all the chats it takes says so, with no failure of the agent', async () => {
+  answer = () =>
+    Promise.resolve({ kind: 'failed', message: AGENT_HOST_FULL_ERROR })
+
+  await expect(Array.fromAsync(await send())).rejects.toThrow(
+    AGENT_HOST_FULL_ERROR
+  )
+  expect(fallBack).not.toHaveBeenCalled()
+  expect(recorded).toHaveLength(0)
+})
+
+test('a message longer than another computer takes never leaves, and says so, with no failure of the agent', async () => {
+  let runs = 0
+  const remote = makeRemoteAgent(() => {
+    runs += 1
+    return Stream.never
+  })
+  const long: AppUIMessage = {
+    ...asked,
+    parts: [{ text: 'a'.repeat(100_001), type: 'text' }],
+  }
+
+  await expect(
+    Array.fromAsync(
+      await runtime.runPromise(
+        sendToAgent({
+          ...turn,
+          abortSignal: undefined,
+          failedProviders: [],
+          fallBack,
+          fresh: false,
+          history: null,
+          message: long,
+          provider,
+          resumeOf: undefined,
+          runner: remote,
+        })
+      )
+    )
+  ).rejects.toThrow(REMOTE_TEXT_TOO_LONG_ERROR)
+  expect(runs).toBe(0)
+  expect(fallBack).not.toHaveBeenCalled()
+  expect(recorded).toHaveLength(0)
+})
+
 test('an agent that ends its turn without a word, or only an empty one, fails like any other and hands the turn on', async () => {
   const silent = await failedWith()
   answer = () => {
@@ -567,6 +615,16 @@ test('Stop while the question is still saving never starts the agent on the othe
 
   expect(saved).toHaveLength(1)
   expect(runs).toBe(0)
+})
+
+test('a turn ended because this device gave up the other computer’s agents says so, with no failure of the agent', async () => {
+  const remote = makeRemoteAgent(() => Stream.fail(new AgentsNotAllowed()))
+
+  await expect(Array.fromAsync(await send(false, remote))).rejects.toThrow(
+    new AgentsNotAllowed().message
+  )
+  expect(fallBack).not.toHaveBeenCalled()
+  expect(recorded).toHaveLength(0)
 })
 
 test('a turn the other computer ends without an answer fails and hands the turn on', async () => {

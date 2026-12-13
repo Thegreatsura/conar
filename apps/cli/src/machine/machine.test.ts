@@ -48,6 +48,7 @@ import {
   Deferred,
   Effect,
   Exit,
+  Fiber,
   Layer,
   ManagedRuntime,
   Queue,
@@ -2075,6 +2076,50 @@ describe('agents', () => {
     }
     expect(agentsHost.stopped).toBe(before + 1)
   })
+
+  test.each(['ForgetMachineAgents', 'UnpairBrowser'] as const)(
+    '%s stops that browser’s turn already running, not another browser’s',
+    async (giveUp) => {
+      const leaving = await pair()
+      await overLink(agentClient(leaving.secret).AllowMachineAgents())
+      const before = agentsHost.stopped
+      const speak = (secret: string) =>
+        Effect.gen(function* startTurn() {
+          const said = yield* Deferred.make<undefined>()
+          const fiber = yield* agentClient(secret)
+            .RunMachineAgent({ ...prompt, agentId: HANGING_AGENT })
+            .pipe(
+              Stream.tap(() => Deferred.succeed(said, undefined)),
+              Stream.runDrain,
+              Effect.flip,
+              Effect.provideService(
+                FetchHttpClient.Fetch,
+                linkFetch(LINK_KEY, answerMachine())
+              ),
+              Effect.forkDetach
+            )
+          yield* Deferred.await(said)
+          return fiber
+        })
+      const staying = await Effect.runPromise(speak(agent.secret))
+      const ended = await Effect.runPromise(speak(leaving.secret))
+      await overLink(agentClient(leaving.secret)[giveUp]())
+      expect(await Effect.runPromise(Fiber.join(ended))).toBeInstanceOf(
+        AgentsNotAllowed
+      )
+      for (
+        let tries = 0;
+        agentsHost.stopped === before && tries < 100;
+        tries += 1
+      ) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- waiting for the machine to stop the turn
+        await Bun.sleep(10)
+      }
+      expect(agentsHost.stopped).toBe(before + 1)
+      expect(staying.pollUnsafe()).toBeUndefined()
+      await Effect.runPromise(Fiber.interrupt(staying))
+    }
+  )
 })
 
 describe('link', () => {

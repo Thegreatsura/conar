@@ -43,6 +43,7 @@ import type {
   MachineProcessReply,
   MachineProcessRequest,
 } from '../machine'
+import { notifyUnfocused } from '../windows/notify'
 import { messages } from './messages'
 
 const KEY_BYTES = 32
@@ -113,21 +114,23 @@ const askApproval = ({
       return Effect.succeed(DECLINED)
     }
     const asksAgents = linked && offerAgents
-    parent.show()
-    app.focus({ steal: true })
+    notifyUnfocused({
+      body: `${label} asks. Click to answer.`,
+      title: 'Allow a browser to use this computer?',
+    })
     return Effect.promise((signal) =>
       dialog.showMessageBox(parent, {
         buttons: ['Don’t Allow', 'Allow'],
         cancelId: 0,
         defaultId: 0,
-        detail: `Allow ${label}${linked ? ', reaching this computer through Tamery,' : ''} to run queries on this computer, with its files, SSH keys and credentials? Only if Tamery shows ${code}.`,
+        detail: `Only if Tamery shows ${code}. ${label} can then query with this computer’s files and keys.`,
         message: 'Allow a browser to use this computer?',
         signal,
         type: 'question',
         // WARN(security): Agents are a separate yes, unticked: allowing queries never lets a browser start them.
         ...(asksAgents && {
           checkboxChecked: false,
-          checkboxLabel: 'Also let it chat with agents on this computer',
+          checkboxLabel: 'Also let it chat with agents here',
         }),
       } satisfies MessageBoxOptions)
     ).pipe(
@@ -301,8 +304,12 @@ const make = Effect.gen(function* makeMachineHost() {
                 FiberMap.run(agentTurns, turnId),
                 Effect.asVoid
               ),
+            // WARN(race): A stop waits for the agent to end its turn; awaited here it would hold every later reply, so listings time out.
             'stop-agent': ({ id: turnId }) =>
-              FiberMap.remove(agentTurns, turnId),
+              FiberMap.remove(agentTurns, turnId).pipe(
+                Effect.forkScoped,
+                Effect.asVoid
+              ),
             failed: ({ message }) =>
               Effect.sync(() => setState({ message, status: 'failed' })),
             listening: ({ url }) =>

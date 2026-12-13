@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
 import type { AcpEvent } from '@tamery/ai/agent/acp-chunks'
 import {
   ASK_DETAILS_LIMIT,
@@ -6,6 +9,7 @@ import {
 } from '@tamery/ai/agent/acp-chunks'
 import {
   AGENT_BUSY_ERROR,
+  AGENT_HOST_FULL_ERROR,
   AGENT_SIGNED_OUT_ERROR,
 } from '@tamery/shared/ai/provider'
 import type {
@@ -20,9 +24,10 @@ import type { Cause } from 'effect'
 import { Context, Effect, FiberMap, Layer, Queue, Result, Stream } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import type { MessageBoxOptions } from 'electron'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 
 import { createPrivateStore } from '../keys/private-store'
+import { notifyUnfocused } from '../windows/notify'
 import { Acp } from './acp'
 import type { AcpAnswer } from './acp'
 import { agentFolder, listAgents } from './acp-agents'
@@ -30,7 +35,7 @@ import type { Decide } from './acp-session'
 
 const ASK_TIME = '2 minutes'
 const QUIET_MINUTES = 10
-// WARN(sync): With `BATCH_WITHIN` in apps/cli/src/machine/link.ts, keeps every turn's pushes under the user's `PushMachineRelay` limit.
+// WARN(sync): With `BATCH_WITHIN` in apps/cli/src/machine/link.ts, keeps every turn's pushes under the user's `PushMachineRelay` limit; `AGENT_HOST_FULL_ERROR` names it.
 const MAX_TURNS = 3
 
 /** WARN(contract): On by default, so an agent added here answers on the user's other devices; Settings → AI turns it off. */
@@ -48,6 +53,8 @@ export interface AgentHostStatus {
 export interface AgentAskDecided {
   approved: boolean
   kind: string
+  long: boolean
+  openedAll: boolean
 }
 
 const toWindows = (channel: string, payload: unknown) => {
@@ -59,7 +66,28 @@ const toWindows = (channel: string, payload: unknown) => {
 const getParent = () =>
   BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
 
-/** WARN(security): A turn from another device is answered only here, Don’t Allow by default; declined unanswered, windowless, ended or too long to show. */
+const SHOW_ALL = 2
+
+/** WARN(security): Removed once the ask is answered; only this user reads it, as it can hold what the agent would run with its secrets. */
+const openWholeAsk = (asked: string) =>
+  Effect.acquireRelease(
+    Effect.promise(() =>
+      mkdtemp(path.join(app.getPath('temp'), 'tamery-ask-'))
+    ),
+    (folder) =>
+      Effect.promise(() => rm(folder, { force: true, recursive: true }))
+  ).pipe(
+    Effect.andThen((folder) =>
+      Effect.promise(async () => {
+        const file = path.join(folder, 'Request.txt')
+        await writeFile(file, asked, { mode: 0o600 })
+        await shell.openPath(file)
+      })
+    ),
+    Effect.ignoreCause
+  )
+
+/** WARN(security): A turn from another device is answered only here, Don’t Allow by default; declined unanswered, windowless or ended. */
 const askHere =
   (agentName: string, from: string, stopped: AbortSignal): Decide =>
   (toolCall, signal) =>
@@ -67,36 +95,66 @@ const askHere =
       const asked = describeAsk(toolCall)
       const parent = getParent()
       // WARN(engine): macOS runs a box without a parent synchronously, blocking main and ignoring `signal`.
-      if (!parent || stopped.aborted || asked.length > ASK_DETAILS_LIMIT) {
+      if (!parent || stopped.aborted) {
         return Effect.succeed(false)
       }
-      parent.show()
-      app.focus({ steal: true })
-      return Effect.promise(async (interrupted) => {
+      // WARN(security): Never the tool's title or details: Notification Center keeps them, and a command can carry secrets.
+      notifyUnfocused({
+        body: `From ${from}. Click to answer.`,
+        title: `${agentName} asks for your permission`,
+      })
+      const hidden = asked.length - ASK_DETAILS_LIMIT
+      const detail = [
+        hidden > 0
+          ? `${asked.slice(0, ASK_DETAILS_LIMIT)}\n…\n\n${hidden.toLocaleString('en-US')} more characters in Show All.`
+          : asked,
+        `From ${from}.`,
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+      let openedAll = false
+      const answer = Effect.promise(async (interrupted) => {
         const ended = AbortSignal.any([signal, stopped, interrupted])
         const { response } = await dialog.showMessageBox(parent, {
-          buttons: ['Don’t Allow', 'Allow'],
+          buttons: [
+            'Don’t Allow',
+            'Allow',
+            ...(hidden > 0 ? ['Show All…'] : []),
+          ],
           cancelId: 0,
           defaultId: 0,
-          detail: [
-            asked,
-            `Asked from ${from}, reaching this computer through Tamery.`,
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
+          detail,
           message: `Allow ${agentName} to ${toolCall.title ?? 'use a tool'}?`,
           signal: ended,
           type: 'question',
         } satisfies MessageBoxOptions)
-        const approved = response === 1
-        if (!ended.aborted) {
-          toWindows('agentHost.decided', {
-            approved,
-            kind: toolKind(toolCall.kind) ?? 'other',
-          } satisfies AgentAskDecided)
-        }
-        return approved
+        return { ended: ended.aborted, response }
       })
+      return answer.pipe(
+        Effect.tap(({ ended, response }) => {
+          if (response !== SHOW_ALL || ended) {
+            return Effect.void
+          }
+          openedAll = true
+          return openWholeAsk(asked)
+        }),
+        Effect.repeat({
+          while: ({ ended, response }) => response === SHOW_ALL && !ended,
+        }),
+        Effect.map(({ ended, response }) => {
+          const approved = response === 1
+          if (!ended) {
+            toWindows('agentHost.decided', {
+              approved,
+              kind: toolKind(toolCall.kind) ?? 'other',
+              long: hidden > 0,
+              openedAll,
+            } satisfies AgentAskDecided)
+          }
+          return approved
+        }),
+        Effect.scoped
+      )
     }).pipe(
       Effect.timeoutOrElse({
         duration: ASK_TIME,
@@ -112,8 +170,10 @@ const confirm = (
     if (!parent) {
       return Effect.succeed(false)
     }
-    parent.show()
-    app.focus({ steal: true })
+    notifyUnfocused({
+      body: 'Click to answer.',
+      title: options.message,
+    })
     return Effect.promise((signal) =>
       dialog.showMessageBox(parent, {
         buttons: ['Don’t Allow', options.allow],
@@ -129,9 +189,8 @@ const confirm = (
 
 const confirmHosting = confirm({
   allow: 'Turn On',
-  detail:
-    'Tamery on the web and your other computers that this one lets use its agents can then chat with agents added here. Every Allow is still asked here.',
-  message: 'Let your other devices chat with agents on this computer?',
+  detail: 'Each Allow is still asked here.',
+  message: 'Let your other devices chat with agents here?',
 })
 
 const KEPT_FAILURES = new Set([AGENT_BUSY_ERROR, AGENT_SIGNED_OUT_ERROR])
@@ -159,7 +218,7 @@ const toRemoteAnswer = (
     kind: 'failed',
     message: KEPT_FAILURES.has(message)
       ? message
-      : `${agentName} failed. Open Tamery on the computer running it to see why.`,
+      : `${agentName} failed. See Tamery on its computer.`,
   }
 }
 
@@ -241,8 +300,8 @@ const make = Effect.gen(function* makeAgentHost() {
     allowDevice: (from: string) =>
       confirm({
         allow: 'Allow',
-        detail: `It reaches this computer through Tamery. Agents added here run as you, so they can reach your files; every Allow they ask is still asked here.`,
-        message: `Let ${from} chat with agents on this computer?`,
+        detail: 'Agents run as you and can reach your files.',
+        message: `Let ${from} chat with agents here?`,
       }),
     list: Effect.sync(() =>
       store.get('hosting') ? listAgents().map(({ id }) => id) : null
@@ -276,11 +335,7 @@ const make = Effect.gen(function* makeAgentHost() {
             return Stream.fail(new AgentsOff())
           }
           if (active >= MAX_TURNS) {
-            return Stream.make(
-              failed(
-                `That computer is already answering ${MAX_TURNS} chats from your other devices. Send this again when one of them ends.`
-              )
-            )
+            return Stream.make(failed(AGENT_HOST_FULL_ERROR))
           }
           active += 1
           publish()
@@ -302,7 +357,7 @@ const make = Effect.gen(function* makeAgentHost() {
               orElse: () =>
                 Stream.make(
                   failed(
-                    `${agentName} sent nothing for ${QUIET_MINUTES} minutes, so the computer running it stopped it.`
+                    `${agentName} sent nothing for ${QUIET_MINUTES} minutes, so it was stopped.`
                   )
                 ),
             })

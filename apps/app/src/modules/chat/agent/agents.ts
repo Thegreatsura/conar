@@ -50,7 +50,7 @@ export type AgentPlaces = ReadonlyMap<string, AgentPlace>
 const HERE: AgentPlace = { kind: 'here' }
 
 export const AGENT_REACH_HINT =
-  'Open Tamery on the computer you added it on, with Settings → Machines → This computer and Settings → AI → Your other devices on there, then connect to that computer here in Settings → Machines and allow its agents.'
+  'Connect to its computer in Settings → Machines.'
 const MACHINE_AGENTS_POLL_MS = 30_000
 
 /** WARN(security): Asks only a paired machine, so no synced row makes this browser contact one it never connected. */

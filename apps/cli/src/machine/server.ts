@@ -11,7 +11,7 @@ import {
 } from '@tamery/shared/rpc/server'
 import { redactSecrets } from '@tamery/shared/telemetry/sanitize-log'
 import { toError } from '@tamery/shared/utils'
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Layer, PubSub } from 'effect'
 import { HttpRouter } from 'effect/http'
 import { RpcSerialization, RpcServer } from 'effect/rpc'
 import { serve } from 'srvx'
@@ -102,6 +102,7 @@ export const serveMachine = Effect.fn(function* serveMachine({
 }) {
   const services = yield* Effect.context<MachineServices>()
   const webOrigin = new URL(env.WEB_URL).origin
+  const agentsTakenBack = yield* PubSub.unbounded<string>()
   const makeRpcHandler = Effect.fn(function* makeRpcHandler(
     thisMachine: typeof ThisMachine.Service
   ) {
@@ -132,6 +133,7 @@ export const serveMachine = Effect.fn(function* serveMachine({
   })
   const direct = yield* makeRpcHandler({
     ...machine,
+    agentsTakenBack,
     linkKey: null,
     origin: () => `http://127.0.0.1:${getPort()}`,
   })
@@ -141,6 +143,7 @@ export const serveMachine = Effect.fn(function* serveMachine({
       ? null
       : yield* makeRpcHandler({
           ...machine,
+          agentsTakenBack,
           linkKey,
           origin: () => machineLink.origin(machine.id),
         })

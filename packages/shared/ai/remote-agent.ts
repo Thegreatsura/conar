@@ -8,6 +8,10 @@ const HISTORY_LENGTH = 30_000
 export const REMOTE_MESSAGE_LENGTH = 1000
 const ID_LENGTH = 200
 
+export const REMOTE_TEXT_TOO_LONG_ERROR = `Too long for an agent on another computer: keep it under ${TEXT_LENGTH.toLocaleString('en-US')} characters.`
+
+export const isRemoteTextTooLong = (text: string) => text.length > TEXT_LENGTH
+
 const Id = Schema.String.check(Schema.isMaxLength(ID_LENGTH))
 
 const Fields = Schema.Record(Schema.String, Schema.Unknown)

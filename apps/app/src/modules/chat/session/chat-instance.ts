@@ -124,9 +124,7 @@ const leadingAgents = Effect.fn(function* leadingAgents(
     }
     const model = catalog.value.models.find(({ series }) => series === pick)
     if (!model || !local.some((provider) => servesModel(provider, model))) {
-      return yield* unreached(
-        'does not run this model. Pick one it runs, or use any provider.'
-      )
+      return yield* unreached('doesn’t run this model.')
     }
     picked = model
   }
@@ -257,13 +255,14 @@ export const chatInstanceHost = (
       event.message.role === 'assistant' &&
       event.message.parts.length > 0
     ) {
+      // WARN(race): Saving the answer clears the agent's failure on the server, so the providers are read again only after it.
       void runtime.runPromise(
         saveAgentAnswer({
           chatId: data.chatId,
           connectionResourceId: data.connectionResourceId,
           messages: [question, event.message],
           provider,
-        })
+        }).pipe(Effect.andThen(Effect.promise(refreshAi)))
       )
     }
   },
