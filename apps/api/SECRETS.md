@@ -57,6 +57,23 @@ Each run, like any job you execute by hand, sends the "Deploy outside the Deploy
 
 **Per-workspace keys:** `--args=run,rotate:connection-keys,--execute[,<workspaceId>...]`. It needs no env change.
 
+## Database URL
+
+`DATABASE_URL` is `postgres://<user>:<password>@/tamery?host=/cloudsql/gen-lang-client-0721016191:europe-west3:tamery`, the password URL-encoded and no `sslmode`: Cloud Run's built-in connection encrypts it and checks the instance, and the socket takes no TLS. Locally and in CI it stays a TCP URL.
+
+Every revision and job mounts it at `latest`, so a new value reaches every instance that starts later, whatever its revision. A revision without the `/cloudsql` mount (made before the first step below) fails on the socket URL: never send traffic back to one. The Deploy workflow's rollback makes a new revision from the current settings, so it keeps the mount, and any image connects by either URL.
+
+**Moving from the private IP:**
+
+1. Apply `infra/` from Cloud Shell (`infra/README.md` → Applying). It grants `roles/cloudsql.client` and adds the mount to the api and every job, still on the TCP value.
+2. Note the current version: `gcloud secrets versions list DATABASE_URL --project=gen-lang-client-0721016191`.
+3. Set the socket URL (**Setting a value**) and start a new api revision. It takes traffic only once `/health` passes; check `curl -s https://api.tamery.app/health` and `gcloud run jobs execute api-migrate --region=europe-west3 --wait`.
+4. **Rollback:** set the noted version's value again, then start a new api revision:
+
+   ```bash
+   gcloud secrets versions access <noted> --secret=DATABASE_URL --project=gen-lang-client-0721016191 | gcloud secrets versions add DATABASE_URL --project=gen-lang-client-0721016191 --data-file=-
+   ```
+
 ## Attachments
 
 The api and the purge job reach the chat attachments bucket with an HMAC key of `tamery-attachments`, kept as `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. OpenTofu never creates the key, so the secret stays out of the state.

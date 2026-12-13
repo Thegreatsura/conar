@@ -18,6 +18,7 @@ OpenTofu for the GCP project. `infra/` is the source of truth for everything exc
 
 - **Instance-based billing for api and proxy, min one api instance** (work runs outside requests). Nothing pings proxy on a schedule.
 - **proxy max one instance**: transactions and cancel handles live in its process.
+- **api and the jobs reach Cloud SQL through Cloud Run's built-in connection** (`/cloudsql` mount, `roles/cloudsql.client`, `DATABASE_URL` in `apps/api/SECRETS.md` → Database URL). It goes over the instance's public IP with IAM and TLS, so `ipv4_enabled` stays on; `authorized_networks` does not apply to it. A first-generation api revision connects only while the instance's `serverCaMode` is `GOOGLE_MANAGED_INTERNAL_CA`.
 - **Cloud SQL stays `ZONAL`, Redis `BASIC`** (cost); both go down for Sunday 03:00 UTC maintenance, Redis losing its keys.
 - **api allows high concurrency** (up to seven sync streams per client) and an hour request timeout.
 - **Client IP is `cf-connecting-ip`**, trustworthy only while Cloudflare is the sole way in: load-balancer-only ingress, no default URL, mTLS with this zone's own CA only. A valid `x-proxy-token` skips better-auth's per-IP limit on `/auth/get-session`, or every proxy check would share one bucket.

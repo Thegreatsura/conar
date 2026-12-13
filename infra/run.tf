@@ -115,6 +115,16 @@ resource "google_cloud_run_v2_service" "this" {
       max_instance_count = each.value.max
     }
 
+    dynamic "volumes" {
+      for_each = contains(each.value.secrets, "DATABASE_URL") ? ["cloudsql"] : []
+      content {
+        name = volumes.value
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.tamery.connection_name]
+        }
+      }
+    }
+
     dynamic "vpc_access" {
       for_each = each.value.egress == null ? [] : [each.value.egress]
       content {
@@ -142,6 +152,14 @@ resource "google_cloud_run_v2_service" "this" {
       ports {
         name           = "http1"
         container_port = 8080
+      }
+
+      dynamic "volume_mounts" {
+        for_each = contains(each.value.secrets, "DATABASE_URL") ? ["cloudsql"] : []
+        content {
+          name       = volume_mounts.value
+          mount_path = "/cloudsql"
+        }
       }
 
       dynamic "env" {
@@ -200,6 +218,13 @@ resource "google_cloud_run_v2_job" "this" {
       timeout         = each.value.timeout
       max_retries     = each.value.retries
 
+      volumes {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.tamery.connection_name]
+        }
+      }
+
       vpc_access {
         egress = "PRIVATE_RANGES_ONLY"
         network_interfaces {
@@ -213,6 +238,11 @@ resource "google_cloud_run_v2_job" "this" {
         image   = "${local.registry}/api:bootstrap"
         command = each.value.command
         args    = each.value.args
+
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
 
         resources {
           limits = {
