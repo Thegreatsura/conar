@@ -5,5 +5,5 @@ export const getNotPairedMessage = ({
   name,
 }: Pick<MachineRoute, 'isTeammate' | 'name'>) =>
   isTeammate
-    ? 'This connection runs through a teammate’s computer. Open it and click Connect.'
-    : `This connection runs on ${name}. Connect this app to it in Settings → Machines.`
+    ? 'Open it and click Connect to run it on a teammate’s computer.'
+    : `Connect this app to ${name} in Settings → Machines.`

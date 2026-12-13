@@ -14,7 +14,10 @@ import { fetchingConfig } from '~/core/connection/fetching-config'
 import type { ConnectionDetails } from '~/core/connection/save'
 import { testConnectionQuery } from '~/core/queries/connection/test'
 import type { RunsOn } from '~/core/runtime/machine/pairing'
-import { getMachineRouteById } from '~/core/runtime/machine/pairing'
+import {
+  getMachineRouteById,
+  hasMachines,
+} from '~/core/runtime/machine/pairing'
 import { runtime } from '~/core/runtime/runtime'
 import { generateRandomName } from '~/utils/faker'
 
@@ -69,6 +72,7 @@ export const useTestThenSave = (mode: FormMode, onSave: OnSave) => {
       {
         runsOn: values.runsOn,
         machine: getMachineRouteById(values.runsOn),
+        hasMachines: hasMachines(),
         connectionString: editing
           ? described
           : { ...described, missingSecrets: [] },

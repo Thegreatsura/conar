@@ -45,6 +45,7 @@ mock.module('./transaction', () => ({
   },
 }))
 
+const { MachineUnreachable } = await import('~/core/runtime/machine/errors')
 const { RunnerRuns } = await import('./runs')
 const { runnerResultsOptions, runStatements, stopRun } = await import('./run')
 
@@ -73,6 +74,29 @@ test('a run whose connection is missing publishes its end', async () => {
     'query_run',
     expect.objectContaining({ failed: true, success: false })
   )
+})
+
+test('a statement the machine never ran fails as a connection failure, which offers no Fix with AI', async () => {
+  params = () =>
+    Effect.succeed({ connectionString: 'postgres://x', dialect: 'postgres' })
+  runOne = () =>
+    Effect.fail(
+      new MachineUnreachable({
+        cause: null,
+        message: 'The machine restarted. Try again.',
+        relay: null,
+      })
+    )
+  await start([statement])
+  await Bun.sleep(20)
+  expect(data()?.results[0]?.error).toEqual({
+    kind: 'connection',
+    message: 'The machine restarted. Try again.',
+  })
+  runOne = () => Effect.fail(new Error('syntax error at or near "selec"'))
+  await start([statement])
+  await Bun.sleep(20)
+  expect(data()?.results[0]?.error?.kind).toBe('statement')
 })
 
 test('a statement that answers publishes its result', async () => {

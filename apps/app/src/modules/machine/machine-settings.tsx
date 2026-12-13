@@ -13,6 +13,7 @@ import {
 } from '~/core/runtime/machine/pairing'
 
 import { InstallMachine } from './install-machine'
+import { getDistinguishingDetails } from './machine-details'
 import type { ListedMachine } from './machine-row'
 import { MachineRow } from './machine-row'
 import { ThisComputerRow } from './this-computer'
@@ -23,7 +24,7 @@ export const MachineSettings = () => {
   const all = useMachines()
   const machines = all.filter(({ id }) => id !== ownId)
   const pairings = useSubscription(machinePairings)
-  const listed: ListedMachine[] = [
+  const found: ListedMachine[] = [
     ...machines.map((item) => ({ ...item, isListed: true })),
     ...Object.values(pairings)
       .filter((pairing) => !machines.some(({ id }) => id === pairing.machineId))
@@ -35,14 +36,18 @@ export const MachineSettings = () => {
         urls: [pairing.url],
       })),
   ]
+  const details = getDistinguishingDetails(found)
+  const listed = found.map((item) =>
+    details.has(item.id)
+      ? { ...item, name: `${item.name} (${details.get(item.id)})` }
+      : item
+  )
   return (
     <>
       <p
         className={cn(smallItemInsetClassName, 'text-muted-foreground text-sm')}
       >
-        A machine is one of your computers that runs queries for your other
-        devices, so they reach its localhost databases, private network and
-        database files. Choose one under Runs on in a connection’s settings.
+        Computers that run queries for your other devices.
       </p>
       <SettingsGroup title="Your machines">
         {window.electron && (
@@ -60,7 +65,7 @@ export const MachineSettings = () => {
         {!window.electron && listed.length === 0 && (
           <SettingsRow
             title="No machines yet"
-            description="Add the computer that reaches your databases."
+            description="Add one below, then choose it under Runs on in a connection."
           />
         )}
       </SettingsGroup>

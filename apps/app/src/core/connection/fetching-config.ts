@@ -30,6 +30,7 @@ type FetchingConnection = Pick<
 interface FetchingOptions {
   runsOn: RunsOn
   machine: MachineRoute | null
+  hasMachines: boolean
   connectionString: Pick<
     ConnectionString,
     'isInternal' | 'isPasswordPopulated' | 'missingSecrets' | 'usesSsh'
@@ -38,18 +39,16 @@ interface FetchingOptions {
 }
 
 const REASONS = {
-  connectionStringNotStored:
-    'Only the name and color of this connection sync. Add its server details on this device to use it here.',
+  connectionStringNotStored: 'Add its server details on this device.',
   passwordMissing: 'Enter the password to query this connection.',
-  notInCloud:
-    'Tamery Cloud cannot reach this connection. Set Runs on to This computer to query it.',
-  notInWeb:
-    'You cannot reach this connection from the web app. Run it on a machine (Edit → Runs on) or open it in the desktop app.',
-  secretsMissing:
-    'Enter the SSH or SSL credentials this device has not saved yet to query this connection.',
-  secretsNotStoredInWeb:
-    'This connection was saved without its credentials, so the web app cannot reach it. Run it on a machine (Edit → Runs on) or open it in the desktop app.',
+  notInCloud: 'Not reachable from Tamery Cloud: set Runs on to This computer.',
+  secretsMissing: 'Enter its SSH or SSL credentials to query it.',
 }
+
+const getWebWay = (hasMachines: boolean) =>
+  hasMachines
+    ? 'pick a machine under Runs on'
+    : 'add a machine in Settings → Machines'
 
 export const isReachableFromWeb = (
   { syncType }: Pick<Connection, 'syncType'>,
@@ -58,6 +57,12 @@ export const isReachableFromWeb = (
   syncType === SyncType.Cloud &&
   !connectionString?.isInternal &&
   !connectionString?.usesSsh
+
+export const canOpenConnection = ({ canSend, type }: FetchingConfig) =>
+  canSend ||
+  type === 'machine' ||
+  type === 'waiting-for-details' ||
+  type === 'waiting-for-password'
 
 const allowed = (type: FetchingType): FetchingConfig => ({
   canSend: true,
@@ -164,7 +169,10 @@ export const fetchingConfig = (
   }
 
   if ((needsPassword || missingSecrets.length > 0) && !isThisComputer) {
-    return blocked('cloud-proxy', REASONS.secretsNotStoredInWeb)
+    return blocked(
+      'cloud-proxy',
+      `Saved without credentials: ${getWebWay(options.hasMachines)}.`
+    )
   }
 
   if (needsPassword) {
@@ -180,7 +188,10 @@ export const fetchingConfig = (
   }
 
   if (isInternal || (connection && connection.syncType !== SyncType.Cloud)) {
-    return blocked('cloud-proxy', REASONS.notInWeb)
+    return blocked(
+      'cloud-proxy',
+      `Not reachable from the web: ${getWebWay(options.hasMachines)}.`
+    )
   }
 
   return allowed('cloud-proxy')

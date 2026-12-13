@@ -173,7 +173,7 @@ const ResultMeta = ({
 }) => {
   const names = useObjectNames()
   return stopped || pending ? null : (
-    <span className="text-2xs text-muted-foreground flex items-center gap-1.5 tabular-nums">
+    <span className="text-2xs text-muted-foreground flex items-center gap-1.5 whitespace-nowrap tabular-nums">
       {set && set.columns.length > 0 && (
         <>
           <span>

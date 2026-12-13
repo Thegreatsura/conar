@@ -144,6 +144,8 @@ export const getConnectionRunsOn = (connectionId: string): RunsOn =>
   getTeammateMachine(connectionId) ??
   toRunsOn(findRow(connectionId), getThisMachineId())
 
+export const hasMachines = () => getCollections().machinesCollection.size > 0
+
 export const getLatestPairedMachine = () => {
   const pairings = machinePairings.get()
   const [latest] = getCollections()

@@ -29,6 +29,11 @@ const decide = (id: string, allowed: boolean) => {
   configFiles.create(getFiles(id).answer, allowed ? ALLOWED : 'declined')
 }
 
+const readAnswer = (id: string) => {
+  const file = getFiles(id).answer
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') === ALLOWED : null
+}
+
 const waiting = () =>
   configFiles
     .readAll(configFiles.requests, decodeRequestFile)
@@ -61,7 +66,7 @@ export const approvals = {
     )
     if (process.stdin.isTTY) {
       yield* Effect.forkScoped(
-        askInTerminal(question).pipe(
+        askInTerminal(question, () => readAnswer(id)).pipe(
           Effect.tap((allowed) =>
             Effect.sync(() => allowed !== null && decide(id, allowed))
           )

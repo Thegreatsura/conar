@@ -18,6 +18,7 @@ import {
   defaultRunsOn,
   getConnectionRunsOn,
   getMachineRouteById,
+  hasMachines,
   THIS_COMPUTER,
 } from '~/core/runtime/machine/pairing'
 
@@ -66,6 +67,7 @@ const resolveTransport = (dialect: Dialect, options: DialectOptions) =>
     const config = fetchingConfig(connection, {
       runsOn,
       machine: machineRoute,
+      hasMachines: hasMachines(),
       connectionString: describeConnectionString(options.connectionString),
       draft: !connectionId,
     })

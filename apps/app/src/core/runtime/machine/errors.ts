@@ -8,9 +8,22 @@ import type { MachineRoute } from './pairing'
 
 export type MachineInfo = Rpc.Success<typeof PairBrowser>['info']
 
+export type RelayTrouble = 'internet' | 'tamery'
+
+export const RELAY_TROUBLES: Record<RelayTrouble, string> = {
+  internet: 'This device is offline.',
+  tamery: 'Tamery is unavailable right now.',
+}
+
+export const getRelayTrouble = (): RelayTrouble =>
+  navigator.onLine ? 'tamery' : 'internet'
+
 export type MachineTrouble =
   | { info: MachineInfo; state: 'outdated' }
-  | { reason: 'denied' | 'stopped'; state: 'unreachable' }
+  | { reason: 'denied' | 'stopped' | RelayTrouble; state: 'unreachable' }
+
+export const isRelayTrouble = (reason: string): reason is RelayTrouble =>
+  Object.hasOwn(RELAY_TROUBLES, reason)
 
 export class MachineError extends Data.TaggedError('MachineError')<{
   isTeammate: boolean
@@ -34,12 +47,23 @@ export class UnconfirmedConnectionError extends Data.TaggedError(
 export class MachineUnreachable extends Data.TaggedError('MachineUnreachable')<{
   cause: unknown
   message: string
+  relay: RelayTrouble | null
+}> {}
+
+export class RelayUnreached extends Data.TaggedError('RelayUnreached')<{
+  cause: unknown
 }> {}
 
 export class MachineForgotten extends Schema.TaggedError<MachineForgotten>()(
   'MachineForgotten',
   { message: Schema.String }
 ) {}
+
+export const isMachineFailure = (error: unknown) =>
+  error instanceof MachineError ||
+  error instanceof MachineForgotten ||
+  error instanceof MachineNotPairedError ||
+  error instanceof MachineUnreachable
 
 export class FoundPasswordNotKept extends Schema.TaggedError<FoundPasswordNotKept>()(
   'FoundPasswordNotKept',

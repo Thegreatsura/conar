@@ -21,7 +21,7 @@ export const MachineUnconfirmed = ({
     mutationFn: async () => {
       if (!(await runtime.runPromise(machine.saveSecrets(connectionId)))) {
         throw new Error(
-          'This browser lacks some of this connection’s details. Enter them, then allow it again.'
+          'Enter this connection’s missing details, then allow it again.'
         )
       }
     },

@@ -12,7 +12,12 @@ import { RpcClient, RpcClientError } from 'effect/rpc'
 
 import { getRpcFailure } from '~/core/api/errors'
 
-import { MachineUnreachable } from './errors'
+import {
+  getRelayTrouble,
+  MachineUnreachable,
+  RELAY_TROUBLES,
+  RelayUnreached,
+} from './errors'
 import type { MachinePairing } from './pairing'
 
 export type MachineRpc = RpcGroup.Rpcs<typeof MachineRpcs>
@@ -82,6 +87,10 @@ export const mapCalls = <T>(client: object, wrap: (call: Call) => Call): T =>
     )
   ) as T
 
+const isRelayUnreached = (error: unknown): boolean =>
+  error instanceof RelayUnreached ||
+  (error instanceof Error && isRelayUnreached(error.cause))
+
 /** WARN(security): Sealed here with the pinned key, so the relay, like main for an address, only ever carries what it cannot read. */
 const fetchOverLink = Effect.fn(function* fetchOverLink({
   key,
@@ -91,7 +100,16 @@ const fetchOverLink = Effect.fn(function* fetchOverLink({
   return yield* makeLinkFetch({
     machineId,
     machineKey: key,
-    relay: (request) => api.RelayMachine({ machineId, request }),
+    relay: (request) =>
+      api
+        .RelayMachine({ machineId, request })
+        .pipe(
+          Stream.mapError((failure) =>
+            getRpcFailure(failure) === 'unreached'
+              ? new RelayUnreached({ cause: failure })
+              : failure
+          )
+        ),
   })
 })
 
@@ -119,17 +137,21 @@ const makeMachineClient = Effect.fn(function* makeMachineClient({
   const at = link ? '' : ` at ${url}`
   const unreachable = (answered: boolean) =>
     answered
-      ? `The machine${at} runs another version of Tamery. Update Tamery there and here to the latest version.`
-      : `Tamery can’t reach the machine${at}. Check that \`tamery machine\` runs there${link ? '' : ' and that this browser allows local network access for this site'}.`
+      ? `Update Tamery here and on the machine${at}.`
+      : `Can’t reach the machine${at}.`
   const toUnreachable = (failure: unknown) => {
     if (!(failure instanceof RpcClientError.RpcClientError)) {
       return failure
     }
+    const relay =
+      link && isRelayUnreached(failure.reason) ? getRelayTrouble() : null
     return new MachineUnreachable({
       cause: failure,
       message:
+        (relay && RELAY_TROUBLES[relay]) ??
         findLinkFailure(failure.reason)?.message ??
         unreachable(getRpcFailure(failure) === 'answered'),
+      relay,
     })
   }
   return yield* RpcClient.make(MachineRpcs).pipe(

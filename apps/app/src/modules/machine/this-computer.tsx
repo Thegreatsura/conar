@@ -13,7 +13,7 @@ const describeStatus = (
     | undefined
 ) => {
   if (status?.turnedOff) {
-    return 'Off. Your other devices cannot use this computer.'
+    return 'Off: your other devices can’t use it.'
   }
   if (status?.status === 'starting') {
     return 'Starting…'
@@ -23,10 +23,10 @@ const describeStatus = (
   }
   if (status?.status === 'on') {
     return status.registerError
-      ? `Running while Tamery is open. Listing it in your account failed: ${status.registerError}`
+      ? `Running, but not listed: ${status.registerError}`
       : 'Running while Tamery is open.'
   }
-  return 'Not running. Restart Tamery to try again.'
+  return 'Not running: restart Tamery.'
 }
 
 export const ThisComputerRow = ({ name }: { name: string | null }) => {
