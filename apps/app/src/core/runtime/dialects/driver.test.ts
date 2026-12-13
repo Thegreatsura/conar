@@ -167,8 +167,8 @@ test('the form tests no string on a machine, which runs saved connections only',
 })
 
 test.each([
-  [false, 'Add a machine in Settings → Machines'],
-  [true, 'Run it on a machine (Edit → Runs on)'],
+  [false, 'add a machine in Settings → Machines'],
+  [true, 'pick a machine under Runs on'],
 ])(
   'a localhost connection in the web app with machines: %p points to a control that can help',
   (hasMachines, way) => {
@@ -324,7 +324,7 @@ test('on desktop a connection the cloud cannot reach fails there instead of runn
           connectionString: publicString,
         }).execute(select)
       )
-    ).toThrow('Tamery Cloud cannot reach this connection')
+    ).toThrow('Not reachable from Tamery Cloud')
     await Promise.resolve()
   })
   expect(execute).not.toHaveBeenCalled()
