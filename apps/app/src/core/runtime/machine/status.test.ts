@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 
 import { isLoopbackUrl, parseMachineUrl } from './client'
 import type { MachineInfo } from './errors'
-import { MachineForgotten } from './errors'
+import { MachineForgotten, MachineUnreachable } from './errors'
 import type { MachinePairing } from './pairing'
 
 const capture = mock((_event: string) => null)
@@ -14,6 +14,7 @@ const cleared = mock((_pairing: MachinePairing) => null)
 const greeted: string[] = []
 const unpaired: string[] = []
 let answers = true
+let failure: Error = new Error('unreachable')
 const SECRET = 'secret-a'
 const machineId = 'machine' as MachinePairing['machineId']
 const pairingAt = (url: string, linkKey?: string): MachinePairing => ({
@@ -51,7 +52,7 @@ mock.module('./client', () => ({
             ...infoAt(MIN_MACHINE_PROTOCOL),
             proof: machineKey.proof(machineKey.hash(SECRET), nonce),
           })
-        : Effect.fail(new Error('unreachable'))
+        : Effect.fail(failure)
     },
     UnpairBrowser: () => Effect.sync(() => unpaired.push(url)),
   }),
@@ -64,7 +65,8 @@ mock.module('./pairing', () => ({
   machinePairings: { get: () => ({ [machineId]: stored }) },
 }))
 
-const { statusQueryOptions, toStatus } = await import('./status')
+const { getMachineStatusMessage, statusQueryOptions, toStatus } =
+  await import('./status')
 
 test('a machine below the oldest protocol the app runs on is outdated and reported once', () => {
   expect(toStatus(infoAt(MIN_MACHINE_PROTOCOL - 1)).state).toBe('outdated')
@@ -79,6 +81,7 @@ test('a machine on or above the oldest protocol the app runs on is connected', (
 
 beforeEach(() => {
   answers = true
+  failure = new Error('unreachable')
   greeted.length = 0
   unpaired.length = 0
   cleared.mockClear()
@@ -115,7 +118,7 @@ test.each([
     const forgotten = await checkStatus(pairing).catch((error) => error)
 
     expect(forgotten).toBeInstanceOf(MachineForgotten)
-    expect(String(forgotten)).toContain('Update Tamery on that computer')
+    expect(String(forgotten)).toContain('Update Tamery on Laptop')
     expect(String(forgotten)).not.toContain('unpair-all')
     expect(greeted).toEqual([url])
     expect(unpaired).toEqual([url])
@@ -133,11 +136,33 @@ test('a pairing its machine no longer answers at is forgotten, saying the machin
   expect(cleared).toHaveBeenCalled()
 })
 
+test('a linked machine Tamery cannot relay to reads as Tamery being unavailable, not as a stopped machine', async () => {
+  answers = false
+  failure = new MachineUnreachable({
+    cause: null,
+    message: 'Tamery is unavailable right now.',
+    relay: 'tamery',
+  })
+
+  const status = await checkStatus(
+    pairingAt(machineLink.origin(machineId), 'link-key')
+  )
+
+  expect(status).toEqual({ reason: 'tamery', state: 'unreachable' })
+  const message = getMachineStatusMessage({
+    reason: 'tamery',
+    state: 'unreachable',
+  })
+  expect(message).toContain('Tamery is unavailable')
+  expect(message).not.toContain('Not running')
+  expect(cleared).not.toHaveBeenCalled()
+})
+
 test('a link pairing an older version saved without its key asks to connect again', async () => {
   answers = false
 
   await expect(
     checkStatus(pairingAt(machineLink.origin(machineId)))
-  ).rejects.toThrow('lost the key')
+  ).rejects.toThrow('then connect again')
   expect(cleared).toHaveBeenCalled()
 })

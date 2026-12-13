@@ -30,6 +30,7 @@ type FetchingConnection = Pick<
 interface FetchingOptions {
   runsOn: RunsOn
   machine: MachineRoute | null
+  hasMachines: boolean
   connectionString: Pick<
     ConnectionString,
     'isInternal' | 'isPasswordPopulated' | 'missingSecrets' | 'usesSsh'
@@ -43,13 +44,17 @@ const REASONS = {
   passwordMissing: 'Enter the password to query this connection.',
   notInCloud:
     'Tamery Cloud cannot reach this connection. Set Runs on to This computer to query it.',
-  notInWeb:
-    'You cannot reach this connection from the web app. Run it on a machine (Edit → Runs on) or open it in the desktop app.',
+  notInWeb: 'You cannot reach this connection from the web app.',
   secretsMissing:
     'Enter the SSH or SSL credentials this device has not saved yet to query this connection.',
   secretsNotStoredInWeb:
-    'This connection was saved without its credentials, so the web app cannot reach it. Run it on a machine (Edit → Runs on) or open it in the desktop app.',
+    'This connection was saved without its credentials, so the web app cannot reach it.',
 }
+
+const getWebWay = (hasMachines: boolean) =>
+  hasMachines
+    ? 'Run it on a machine (Edit → Runs on) or open it in the desktop app.'
+    : 'Add a machine in Settings → Machines to run it there, or open it in the desktop app.'
 
 export const isReachableFromWeb = (
   { syncType }: Pick<Connection, 'syncType'>,
@@ -170,7 +175,10 @@ export const fetchingConfig = (
   }
 
   if ((needsPassword || missingSecrets.length > 0) && !isThisComputer) {
-    return blocked('cloud-proxy', REASONS.secretsNotStoredInWeb)
+    return blocked(
+      'cloud-proxy',
+      `${REASONS.secretsNotStoredInWeb} ${getWebWay(options.hasMachines)}`
+    )
   }
 
   if (needsPassword) {
@@ -186,7 +194,10 @@ export const fetchingConfig = (
   }
 
   if (isInternal || (connection && connection.syncType !== SyncType.Cloud)) {
-    return blocked('cloud-proxy', REASONS.notInWeb)
+    return blocked(
+      'cloud-proxy',
+      `${REASONS.notInWeb} ${getWebWay(options.hasMachines)}`
+    )
   }
 
   return allowed('cloud-proxy')

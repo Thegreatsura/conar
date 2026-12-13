@@ -19,6 +19,7 @@ import { paint } from '../paint'
 import { getAccount, untilSignedOut } from '../sign-in'
 import { Updates } from '../update-check'
 import { Vault } from '../vault'
+import { getCurrentTeammates } from './teammates'
 
 const MAX_PORT = 65_535
 
@@ -102,7 +103,7 @@ export const machine = Effect.fn(function* machine(options: {
 
       const connectUrl = `${env.WEB_URL}${MACHINE_PAIR_PATH}`
       const paired = [...new Set(pairings.labels())]
-      const teammates = pairings.teammates()
+      const teammates = yield* getCurrentTeammates()
       yield* analytics.capture('machine_started', {
         custom_port: port !== PORTS.MACHINE,
         paired_browsers: paired.length,

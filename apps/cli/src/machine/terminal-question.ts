@@ -26,16 +26,26 @@ export const dropTypeAhead = (
       })
   )
 
-// WARN(engine): clack leaves a prompt its own `signal` aborts drawn as open, so close it with Ctrl+C, as Escape reads as a cursor key and flips a yes/no.
-const dismissPrompt = () => {
-  process.stdin.emit('keypress', '\u0003', {
-    ctrl: true,
-    name: 'c',
-    sequence: '\u0003',
-  })
+const CANCEL_KEY = { ctrl: true, name: 'c', sequence: '\u0003' }
+
+/** WARN(engine): clack leaves a prompt its own `signal` aborts drawn as open, so a key closes it: Escape reads as a cursor key and flips a yes/no. */
+export const closePrompt = (
+  input: NodeJS.EventEmitter,
+  answer: boolean | null
+) => {
+  const letter = answer ? 'y' : 'n'
+  const key = answer === null ? CANCEL_KEY : { name: letter, sequence: letter }
+  input.emit('keypress', key.sequence, key)
+}
+
+const dismissPrompt = (answer: boolean | null) => {
+  // WARN(security): Only while `oneAtATime` holds this question open, so the key never answers another prompt.
+  closePrompt(process.stdin, answer)
   log.message(
     paint.dim(
-      'Closed here: answered in another terminal, or nobody answered in time.'
+      answer === null
+        ? 'Closed here: answered in another terminal, or nobody answered in time.'
+        : 'Closed here: answered in another terminal.'
     )
   )
 }
@@ -45,16 +55,21 @@ export const sayInTerminal = (say: () => void) =>
   Effect.asVoid(Effect.forkDetach(oneAtATime.withPermits(1)(Effect.sync(say))))
 
 /** WARN(security): No is preselected, so Enter never grants access to a request the user did not read. */
-export const askInTerminal = (message: string) =>
-  oneAtATime.withPermits(1)(
+export const askInTerminal = (
+  message: string,
+  getAnswerElsewhere: () => boolean | null = () => null
+) => {
+  const dismiss = () => dismissPrompt(getAnswerElsewhere())
+  return oneAtATime.withPermits(1)(
     dropTypeAhead(process.stdin).pipe(
       Effect.andThen(
         Effect.promise(async (signal) => {
-          signal.addEventListener('abort', dismissPrompt, { once: true })
+          signal.addEventListener('abort', dismiss, { once: true })
           const answer = await confirm({ initialValue: false, message })
-          signal.removeEventListener('abort', dismissPrompt)
+          signal.removeEventListener('abort', dismiss)
           return isCancel(answer) ? null : answer
         })
       )
     )
   )
+}

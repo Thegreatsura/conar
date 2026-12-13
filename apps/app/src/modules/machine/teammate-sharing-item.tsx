@@ -20,15 +20,11 @@ export const TeammateSharingItem = ({
         <span>Teammates run it here too</span>
         <span className="text-muted-foreground text-xs">
           {sharing.isOthers ? (
-            <>
-              Through another member’s computer. Uncheck to stop running it
-              there.
-            </>
+            <>Through another member’s computer.</>
           ) : (
             <>
-              Through <span data-mask>{sharing.machineName}</span>. Workspace
-              members connect without asking you, with their role and your
-              database login.
+              Through <span data-mask>{sharing.machineName}</span>, with each
+              member’s role.
             </>
           )}
         </span>

@@ -10,6 +10,7 @@ import { getConnectionResourceStore } from '~/core/connection/stores'
 import type { ConnectionResource } from '~/core/connection/sync'
 import type { ResultSet } from '~/core/queries/connection/custom'
 import { getQueryLanguage } from '~/core/runtime/language'
+import { isMachineFailure } from '~/core/runtime/machine/errors'
 import { getConnectionRunsOn } from '~/core/runtime/machine/pairing'
 import type { QueryParams } from '~/core/runtime/query'
 import { connectionResourceToQueryParams } from '~/core/runtime/query'
@@ -144,7 +145,7 @@ const runOne = Effect.fn(function* runOne({
       ),
       Effect.catch((error) => {
         let kind: RunnerError['kind'] = 'statement'
-        if (error instanceof SessionRefused) {
+        if (error instanceof SessionRefused || isMachineFailure(error)) {
           kind = 'connection'
         } else if (
           !inSession &&

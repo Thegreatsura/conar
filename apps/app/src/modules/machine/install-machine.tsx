@@ -45,7 +45,7 @@ const DesktopSteps = () => (
     </SettingsRow>
     <SettingsRow
       title="2. Sign in there with this account"
-      description="It shows up in Your machines, but nothing connects yet."
+      description="It then shows up in Your machines."
     />
   </>
 )
@@ -60,7 +60,7 @@ const CliSteps = () => {
     <>
       <SettingsRow
         title="1. Install the CLI there"
-        description="On the computer that reaches your databases, such as a server."
+        description="On the computer that reaches your databases."
       >
         <CopyIconButton
           label="Copy command"
@@ -86,7 +86,7 @@ const CliSteps = () => {
             2. Run <InlineCode>{START_COMMAND}</InlineCode> there
           </span>
         }
-        description="Sign in with this account. It shows up in Your machines, but nothing connects yet."
+        description="Sign in with this account."
       >
         <CopyIconButton
           label="Copy command"
@@ -103,7 +103,7 @@ const CliSteps = () => {
 const ChooseStep = () => (
   <SettingsRow
     title="3. Choose it under Runs on"
-    description="On the device you query from, in a connection’s settings. Then click Allow on the machine."
+    description="In a connection’s settings, then allow it on the machine."
   />
 )
 

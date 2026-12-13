@@ -17,7 +17,13 @@ import {
   toMachineAddress,
 } from './client'
 import type { MachineInfo, MachineTrouble } from './errors'
-import { MachineError, MachineForgotten } from './errors'
+import {
+  isRelayTrouble,
+  MachineError,
+  MachineForgotten,
+  MachineUnreachable,
+  RELAY_TROUBLES,
+} from './errors'
 import type { MachinePairing } from './pairing'
 import {
   clearMachinePairing,
@@ -51,12 +57,13 @@ export const getMachineStatusMessage = (
   if (status.state === 'outdated') {
     return 'Update the machine to run queries.'
   }
-  if (status.reason === 'denied') {
-    return 'This browser blocks Tamery from reaching it. Allow local network access for this site in the browser’s settings.'
+  if (isRelayTrouble(status.reason)) {
+    return RELAY_TROUBLES[status.reason]
   }
-  return isTeammate
-    ? 'Offline.'
-    : 'Not running. Start `tamery machine` or the desktop app there.'
+  if (status.reason === 'denied') {
+    return 'Allow local network access for this site to reach it.'
+  }
+  return isTeammate ? 'Offline.' : 'Not running.'
 }
 
 export const toStatus = (info: MachineInfo): MachineStatus => {
@@ -68,8 +75,15 @@ export const toStatus = (info: MachineInfo): MachineStatus => {
 }
 
 const toUnreachable = Effect.fn(function* toUnreachable(
-  pairing: MachinePairing
+  pairing: MachinePairing,
+  failure: unknown = null
 ) {
+  if (failure instanceof MachineUnreachable && failure.relay) {
+    return {
+      reason: failure.relay,
+      state: 'unreachable',
+    } satisfies MachineStatus
+  }
   reportOnce('machine_unreachable')
   // WARN(engine): Electron answers every permission query `denied`, and its machine calls go through main, where no Local Network Access applies.
   const known =
@@ -93,8 +107,8 @@ const toUnreachable = Effect.fn(function* toUnreachable(
 export const forget = (
   pairing: MachinePairing,
   message = pairing.teammateOf
-    ? 'Its owner’s computer no longer lets this app in. Open the connection and connect again.'
-    : `The machine on ${pairing.name} no longer knows this app. Connect again from Settings → Machines.`
+    ? 'Its owner’s computer no longer lets this app in.'
+    : `Connect ${pairing.name} again in Settings → Machines.`
 ) => {
   // WARN(race): A late answer for a pairing this browser already replaced must not clear the new one.
   if (machinePairings.get()[pairing.machineId]?.secret === pairing.secret) {
@@ -129,18 +143,23 @@ const forgetUnlinked = Effect.fn(function* forgetUnlinked(
   pairing: MachinePairing
 ) {
   const revoked = yield* revokeAtOwnAddress(pairing)
-  const reconnect = pairing.teammateOf
-    ? 'open the connection and connect again.'
-    : 'connect again from Settings → Machines.'
-  const reason =
-    pairing.url === machineLink.origin(pairing.machineId)
-      ? `This browser lost the key it keeps for ${pairing.teammateOf ? 'its owner’s computer' : `the machine on ${pairing.name}`}, as an older version of Tamery saved its pairing. Now`
-      : `Tamery now reaches the machine on ${pairing.name} only through its end-to-end encrypted link. Update Tamery on that computer to the latest version, then`
-  const kept =
-    revoked || pairing.teammateOf
-      ? ''
-      : ' Until you run `tamery machine unpair-all` there, it still accepts this browser.'
-  return yield* Effect.fail(forget(pairing, `${reason} ${reconnect}${kept}`))
+  const computer = pairing.teammateOf ? 'its owner’s computer' : pairing.name
+  const steps = [
+    ...(pairing.url === machineLink.origin(pairing.machineId)
+      ? []
+      : [`Update Tamery on ${computer}`]),
+    ...(revoked || pairing.teammateOf
+      ? []
+      : ['run `tamery machine unpair-all` there']),
+  ]
+  return yield* Effect.fail(
+    forget(
+      pairing,
+      steps.length > 0
+        ? `${steps.join(' and ')}, then connect again.`
+        : `Connect to ${computer} again.`
+    )
+  )
 })
 
 const check = Effect.fn(function* check(pairing: MachinePairing) {
@@ -156,7 +175,7 @@ const check = Effect.fn(function* check(pairing: MachinePairing) {
     })
   )
   if (Result.isFailure(hello)) {
-    return yield* toUnreachable(pairing)
+    return yield* toUnreachable(pairing, hello.failure)
   }
   const { proof: _proof, ...info } = hello.success
   switch (readHello(hello.success, { nonce, secret: pairing.secret })) {
@@ -190,6 +209,18 @@ export const statusQueryOptions = (pairing: MachinePairing | null) =>
 export const useMachineStatus = (pairing: MachinePairing | null) =>
   useQuery(statusQueryOptions(pairing)).data ?? null
 
+const getMachineErrorMessage = (
+  pairing: MachinePairing,
+  status: MachineTrouble
+) => {
+  if (status.state === 'unreachable' && isRelayTrouble(status.reason)) {
+    return RELAY_TROUBLES[status.reason]
+  }
+  return pairing.teammateOf && status.state === 'unreachable'
+    ? 'Its owner’s computer is offline.'
+    : `${pairing.name}: ${getMachineStatusMessage(status)}`
+}
+
 /** WARN(security): Ask `hello` on every call, never a cached answer: another process may hold the port now and must not get the secret. */
 export const ensureConnected = Effect.fn(function* ensureConnected(
   pairing: MachinePairing
@@ -202,10 +233,7 @@ export const ensureConnected = Effect.fn(function* ensureConnected(
     return yield* new MachineError({
       isTeammate: !!pairing.teammateOf,
       machineName: pairing.name,
-      message:
-        pairing.teammateOf && status.state === 'unreachable'
-          ? 'Its owner’s computer is offline.'
-          : `${pairing.name}: ${getMachineStatusMessage(status)}`,
+      message: getMachineErrorMessage(pairing, status),
       status,
     })
   }

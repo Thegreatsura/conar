@@ -76,6 +76,7 @@ mock.module('~/core/runtime/machine/pairing', () => ({
         (window.electron ? 'this-computer' : 'cloud')),
   getMachineRouteById: (runsOn: string) =>
     state.route?.machineId === runsOn ? state.route : null,
+  hasMachines: () => false,
 }))
 Object.assign(globalThis, { window: {} })
 mock.module('~/core/auth/auth', () => ({ bearerToken: { get: () => null } }))
@@ -158,17 +159,41 @@ test('the form tests no string on a machine, which runs saved connections only',
     fetchingConfig(null, {
       connectionString: null,
       draft: true,
+      hasMachines: true,
       machine: paired,
       runsOn: paired.machineId,
     }).reason
   ).toStartWith('Saved connections run on valerii-mbp')
 })
 
+test.each([
+  [false, 'Add a machine in Settings → Machines'],
+  [true, 'Run it on a machine (Edit → Runs on)'],
+])(
+  'a localhost connection in the web app with machines: %p points to a control that can help',
+  (hasMachines, way) => {
+    const { reason } = fetchingConfig(null, {
+      connectionString: {
+        isInternal: true,
+        isPasswordPopulated: true,
+        missingSecrets: [],
+        usesSsh: false,
+      },
+      draft: true,
+      hasMachines,
+      machine: null,
+      runsOn: 'cloud',
+    })
+    expect(reason).toContain(way)
+  }
+)
+
 test('a connection on a teammate’s machine this browser has not connected still opens, so its Connect is reachable', () => {
   const notConnected = fetchingConfig(
     { isPasswordExists: true, syncType: SyncType.CloudWithoutSecrets },
     {
       connectionString: null,
+      hasMachines: false,
       machine: { ...paired, isTeammate: true, pairing: null },
       runsOn: paired.machineId,
     }

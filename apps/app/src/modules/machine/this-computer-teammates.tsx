@@ -40,8 +40,8 @@ export const ThisComputerTeammates = () => {
           title={<span data-mask>{label}</span>}
           description={
             removed
-              ? 'Removed. Stays out, though Tamery still vouches for them, until you let them back.'
-              : 'Runs queries on the connections you share here, with their workspace role.'
+              ? 'Removed until you let them back.'
+              : 'Runs queries on what you share here.'
           }
         >
           <Button

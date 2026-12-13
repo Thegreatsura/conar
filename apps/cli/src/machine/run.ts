@@ -11,6 +11,7 @@ import type { Approver, MachineAgents } from './handlers'
 import { hostKeys } from './host-keys'
 import { machineIdentity } from './identity'
 import { holdLink } from './link'
+import { shortenMiddle } from './printable'
 import { serveMachine } from './server'
 
 const REGISTER_INTERVAL_MS = 5 * 60 * 1000
@@ -29,12 +30,13 @@ export interface MachineOptions {
 export const startMachine = Effect.fn(function* startMachine({
   agents = null,
   approver,
-  name,
+  name: fullName,
   onListening,
   onRegistered,
   port,
   userId,
 }: MachineOptions) {
+  const name = shortenMiddle(fullName, MAX_NAME_LENGTH)
   const api = yield* Api
   const vault = yield* Vault
   yield* installSshTunnels(hostKeys.confirm)
@@ -57,7 +59,7 @@ export const startMachine = Effect.fn(function* startMachine({
   const register = api.rpc
     .RegisterMachine({
       id,
-      name: name.slice(0, MAX_NAME_LENGTH),
+      name,
       urls: [url],
     })
     .pipe(

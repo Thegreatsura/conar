@@ -37,9 +37,7 @@ export const PairingCodeDialog = () => {
               <InlineCode>{shown.code}</InlineCode>?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Connect only if that computer showed this code when you allowed
-              this browser there. Another code, or none, means someone may be
-              between them.
+              Connect only if that computer showed this code.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

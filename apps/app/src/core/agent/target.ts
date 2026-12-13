@@ -13,6 +13,7 @@ import type { Connection } from '~/core/connection/sync'
 import {
   getConnectionRunsOn,
   getMachineRoute,
+  hasMachines,
 } from '~/core/runtime/machine/pairing'
 
 const AGENT_STALE_TIME = 5000
@@ -78,6 +79,7 @@ export const resolveTarget = Effect.fn(function* resolveTarget({
   const { canSend, reason } = fetchingConfig(connection, {
     runsOn: getConnectionRunsOn(connectionId),
     machine: getMachineRoute(connectionId),
+    hasMachines: hasMachines(),
     connectionString,
   })
   if (!canSend) {

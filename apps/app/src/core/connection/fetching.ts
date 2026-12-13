@@ -14,8 +14,10 @@ import { resourceTablesAndSchemasQueryOptions } from '~/core/queries/tables/list
 import {
   getConnectionRunsOn,
   getMachineRoute,
+  hasMachines,
   useConnectionRunsOn,
   useMachineRouteById,
+  useMachines,
 } from '~/core/runtime/machine/pairing'
 
 import { fetchingConfig, isReachableFromWeb } from './fetching-config'
@@ -24,6 +26,7 @@ export const getFetchingConfig = (connection: Connection) =>
   fetchingConfig(connection, {
     runsOn: getConnectionRunsOn(connection.id),
     machine: getMachineRoute(connection.id),
+    hasMachines: hasMachines(),
     connectionString:
       getCollections().connectionStringsCollection.get(connection.id) ?? null,
   })
@@ -96,6 +99,7 @@ export const useFetchingConfig = (
 ) => {
   const runsOn = useConnectionRunsOn(connection.id)
   const machine = useMachineRouteById(runsOn, connection.id)
+  const machineCount = useMachines().length
   const { connectionStringsCollection } = useCollections()
   const { data: connectionString } = useLiveQuery({
     query: (q) =>
@@ -108,6 +112,7 @@ export const useFetchingConfig = (
   return fetchingConfig(connection, {
     runsOn,
     machine,
+    hasMachines: machineCount > 0,
     connectionString: connectionString ?? null,
   })
 }

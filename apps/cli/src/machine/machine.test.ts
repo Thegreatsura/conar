@@ -137,6 +137,7 @@ const serverCopies: Record<string, unknown> = {
 let apiDown = false
 let signedOut = false
 let attestDown = false
+let teammateAccessDown = false
 const attested: string[] = []
 const attesters = new Map<string, string>()
 
@@ -162,8 +163,11 @@ const api = {
   }: {
     connectionIds: string[]
     userId: string
-  }) =>
-    Promise.resolve(
+  }) => {
+    if (teammateAccessDown) {
+      return Promise.reject(new Error('fetch failed'))
+    }
+    return Promise.resolve(
       connectionIds.flatMap((connectionId) => {
         const access = teammateAccess.get(`${userId} ${connectionId}`)
         return access
@@ -176,7 +180,8 @@ const api = {
             ]
           : []
       })
-    ),
+    )
+  },
   IdentifyMachineAttestation: ({ nonce, origin }: Attestation) => {
     if (attestDown) {
       return Promise.reject(new Error('fetch failed'))
@@ -258,6 +263,8 @@ const { Updates } = await import('../update-check')
 const { Vault } = await import('../vault')
 const { configFiles } = await import('../config-files')
 const commands = await import('../commands/logout')
+const { getCurrentTeammates } = await import('../commands/teammates')
+const { machineIdentity } = await import('./identity')
 const { untilSignedOut } = await import('../sign-in')
 
 const runtime = ManagedRuntime.make(
@@ -292,6 +299,10 @@ const vault = {
 }
 
 const logout = () => runtime.runPromise(commands.logout)
+const listTeammates = () =>
+  runtime
+    .runPromise(getCurrentTeammates())
+    .then((current) => current.map(({ id }) => id))
 
 confineSqliteFiles()
 
@@ -1539,6 +1550,20 @@ describe('teammates', () => {
     const before = pairings.teammates().length
     await expectError(pairLinked(TEAMMATE_ID, client, relayKey), 'OtherAccount')
     expect(pairings.teammates()).toHaveLength(before)
+  })
+
+  test('a teammate removed from the workspace drops out of the teammates list, which keeps everyone while Tamery cannot answer', async () => {
+    machineIdentity.get()
+    await pairTeammate()
+    expect(await listTeammates()).toContain(TEAMMATE_ID)
+    teammateAccess.clear()
+    expect(await listTeammates()).not.toContain(TEAMMATE_ID)
+    teammateAccessDown = true
+    try {
+      expect(await listTeammates()).toContain(TEAMMATE_ID)
+    } finally {
+      teammateAccessDown = false
+    }
   })
 
   test('a teammate keeps one pairing, whatever number of times they connect', async () => {

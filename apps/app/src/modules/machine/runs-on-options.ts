@@ -18,6 +18,7 @@ import {
 } from '~/core/runtime/machine/pairing'
 
 import { connectPickedMachine } from './connect-machine'
+import { getDistinguishingDetails } from './machine-details'
 
 interface RunsOnOption {
   description: string
@@ -64,6 +65,7 @@ export const useRunsOnOptions = (
   }
   const isRemoved =
     !!route && !machines.some(({ id }) => id === route.machineId)
+  const details = getDistinguishingDetails(machines)
   const offersCloud = !window.electron || isReachableFromWeb || runsOn === CLOUD
   const options = [
     ...(window.electron ? [THIS_COMPUTER_OPTION] : []),
@@ -73,7 +75,7 @@ export const useRunsOnOptions = (
         ? 'Connected to this app.'
         : 'Asks that computer to allow this app.',
       icon: ComputerIcon,
-      label: name,
+      label: details.has(id) ? `${name} (${details.get(id)})` : name,
       value: id,
     })),
     ...(isRemoved
