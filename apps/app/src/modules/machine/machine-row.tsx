@@ -36,10 +36,10 @@ import {
   machineAgentsQuery,
 } from '~/modules/chat/agent/agents'
 
+import { RUNNING_WITHIN_MS } from './machine-details'
 import { OnlineStatus } from './online-status'
 import { useConnectMachine } from './use-connect-machine'
 
-const RUNNING_WITHIN_MS = 10 * 60 * 1000
 const CLOCK_MS = 60 * 1000
 
 export interface ListedMachine {
@@ -74,7 +74,7 @@ const UnpairedStatus = ({
     return 'Not connected.'
   }
   return now - seenAt.getTime() < RUNNING_WITHIN_MS
-    ? 'Running. Choose it under Runs on in a connection.'
+    ? 'Running.'
     : `Last seen ${formatDistanceStrict(seenAt, now, { addSuffix: true })}.`
 }
 
@@ -122,7 +122,7 @@ const MachineAgentsRow = ({
       title={<>Agents on {name}</>}
       description={
         isNotAllowed
-          ? 'Not allowed yet. Allow, then confirm on that computer.'
+          ? 'Allow this app to chat with agents there.'
           : 'This app can chat with agents there.'
       }
     >
@@ -172,8 +172,7 @@ export const MachineRow = ({
   if (connect.error) {
     description = <FetchingReason reason={connect.error.message} />
   } else if (pairing && !listed.isListed) {
-    description =
-      'Not listed in your account, so no connection runs on it. Check that it is online and signed in to this account.'
+    description = 'Not in your account: check that it’s signed in there.'
   } else if (pairing) {
     description =
       status?.state === 'connected' ? (
@@ -250,7 +249,7 @@ export const MachineRow = ({
       <RemoveDialog
         open={isConfirming}
         title={<>Remove {name}</>}
-        description="It leaves your account, and this app and your other devices disconnect from it. A machine that still runs shows up again."
+        description="Your devices disconnect from it; it shows up again while it runs."
         onClose={() => setIsConfirming(false)}
         onRemove={remove}
       />

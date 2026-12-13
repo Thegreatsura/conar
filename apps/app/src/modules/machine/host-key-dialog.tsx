@@ -36,10 +36,8 @@ export const HostKeyDialog = () => {
               Trust the SSH host <span data-mask>{shown.hostKey.host}</span>?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Its {shown.hostKey.keyType} key fingerprint is{' '}
+              Connect only if its {shown.hostKey.keyType} key is{' '}
               <InlineCode data-mask>{shown.hostKey.fingerprint}</InlineCode>.
-              Connect only if this matches the server’s key. The machine adds it
-              to <InlineCode>~/.ssh/known_hosts</InlineCode>.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

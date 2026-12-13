@@ -340,7 +340,7 @@ test('a failed link lookup fails the pairing instead of passing as no link', asy
   directAnswers = false
   getLink.mockRejectedValueOnce(new Error('api down'))
 
-  await expect(pair()).rejects.toThrow('could not look up')
+  await expect(pair()).rejects.toThrow('Couldn’t reach Tamery')
 })
 
 test('another machine answering over the link is never paired', async () => {

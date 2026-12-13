@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 
 import { Link } from '~/components/link'
 import type { MachineError } from '~/core/runtime/machine/errors'
+import { isRelayTrouble } from '~/core/runtime/machine/errors'
 
 export const MachineFailure = ({
   error: { isTeammate, machineName, status },
@@ -28,15 +29,23 @@ export const MachineFailure = ({
   if (status.state === 'outdated') {
     title = 'Update the machine'
     description = <>This version of Tamery needs a newer machine on {name}.</>
+  } else if (isRelayTrouble(status.reason)) {
+    title =
+      status.reason === 'tamery'
+        ? 'Tamery is unavailable'
+        : 'No internet connection'
+    description =
+      status.reason === 'tamery'
+        ? 'Try again in a moment.'
+        : 'Try again once you’re online.'
+    way = null
   } else if (isTeammate && status.reason === 'stopped') {
     title = <>{name} is offline</>
-    description =
-      'It runs this connection again once its owner turns its machine on.'
+    description = 'It runs again once its owner starts it.'
     way = null
   } else if (status.reason === 'denied') {
     title = 'The browser blocks the machine'
-    description =
-      'Allow local network access for this site in your browser’s settings.'
+    description = 'Allow local network access for this site.'
     way = null
   }
 

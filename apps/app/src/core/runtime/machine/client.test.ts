@@ -7,6 +7,8 @@ import { machineIdSchema, machineKey } from '@tamery/shared/machine'
 import type { LinkFrame, LinkRequest } from '@tamery/shared/machine-link'
 import { machineLink, makeLinkAnswerer } from '@tamery/shared/machine-link'
 import { Effect, Layer, Stream } from 'effect'
+import { HttpClientError } from 'effect/http'
+import { RpcClientError } from 'effect/rpc'
 
 import {
   machineCalls,
@@ -45,7 +47,10 @@ const greet = (
   relay: (input: {
     machineId: string
     request: typeof LinkRequest.Type
-  }) => Stream.Stream<typeof LinkFrame.Type, MachineOffline | MachineRefused>,
+  }) => Stream.Stream<
+    typeof LinkFrame.Type,
+    MachineOffline | MachineRefused | RpcClientError.RpcClientError
+  >,
   address = toMachineAddress(pairing, pairing.secret)
 ) =>
   Effect.runPromise(
@@ -99,6 +104,32 @@ test.each([new MachineOffline(), MachineRefused.of('unreadable')])(
 
     expect(error).toBeInstanceOf(MachineUnreachable)
     expect(error.message).toBe(failure.message)
+  }
+)
+
+test.each([
+  [true, 'tamery', 'Tamery is unavailable'],
+  [false, 'internet', 'This device is offline'],
+])(
+  'a relay Tamery never answered (online: %p) is %s trouble, never a machine that is not running',
+  async (onLine, relay, says) => {
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: onLine,
+    })
+    const error = await greet(() =>
+      Stream.fail(
+        new RpcClientError.RpcClientError({
+          reason: new HttpClientError.HttpClientErrorSchema({
+            kind: 'TransportError',
+          }),
+        })
+      )
+    )
+
+    expect(error).toMatchObject({ _tag: 'MachineUnreachable', relay })
+    expect(error.message).toContain(says)
+    expect(error.message).not.toContain('tamery machine')
   }
 )
 

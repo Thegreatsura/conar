@@ -44,7 +44,7 @@ Each connection has a **Runs on** choice in its form, its **⋯** menu, and the 
 - A change applies from the next run.
 - The choice is per member: in a shared workspace, nobody's queries go through your computer.
 
-The computer icon shows the machine's state: green while it answers, red within 10 seconds of it stopping. Hover it for the reason.
+The computer icon shows the machine's state: green while it answers, red within 10 seconds of it stopping. Hover it for the reason. When Tamery itself is unavailable, the reason says so: the machine may still run, and you only try again once Tamery is back.
 
 If the machine stops, its connections' queries fail; they never move to the cloud on their own. To use the cloud proxy instead, set **Runs on** to **Tamery Cloud**. That works only for a public host with no SSH tunnel and no files or credentials from that computer.
 
@@ -53,6 +53,8 @@ Picking a machine this browser isn't connected to connects it, with the same cod
 ## Your machines
 
 **Settings → Machines** lists your machines, whether each is running, and which ones this browser is connected to. A browser can connect to several, and stays allowed when a machine restarts.
+
+Machines with the same name show, here and under **Runs on**, what tells them apart: the address in `Listening on`, when each was last active, and the end of its id. A name longer than 100 characters keeps its start and end, with `…` in the middle.
 
 - **Disconnect**, or signing out, makes the machine forget this browser.
 - The trash button removes a machine from your account and disconnects every tab and device. A machine that still runs shows up again. Connections set to run on it wait until you pick another **Runs on**.

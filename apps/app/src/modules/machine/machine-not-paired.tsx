@@ -27,23 +27,17 @@ const describeTeammateRoute = ({
   name: ReactNode
 }) => {
   if (isLinkKnown && !link) {
-    return (
-      <>
-        This connection no longer runs through a teammate’s computer.{' '}
-        {canStop
-          ? 'Stop running it there to pick where it runs.'
-          : 'An editor of the workspace can stop running it there.'}
-      </>
-    )
+    return canStop
+      ? 'It no longer runs there: stop it to pick another place.'
+      : 'It no longer runs there: ask an editor to stop it.'
   }
   if (link && !link.publicKey) {
-    return <>{name} is offline. It runs this connection again once it is on.</>
+    return <>{name} is offline.</>
   }
   return (
     <>
-      <span data-mask>{link?.ownerName ?? 'Its owner'}</span> runs this
-      connection for the workspace on their computer. Connect to run queries
-      through it, with your workspace role.
+      Connect to run queries through{' '}
+      <span data-mask>{link?.ownerName ?? 'its owner'}</span>’s computer.
     </>
   )
 }
@@ -75,7 +69,7 @@ export const MachineNotPaired = ({
   let description = route.isTeammate ? (
     describeTeammateRoute({ canStop: !!sharing, isLinkKnown, link, name })
   ) : (
-    <>Connect this app to {name} to run this connection’s queries there.</>
+    <>Connect this app to run queries on {name}.</>
   )
   if (connect.error) {
     description = <FetchingReason reason={connect.error.message} />
@@ -88,10 +82,7 @@ export const MachineNotPaired = ({
     )
   } else if (!(listed || route.isTeammate)) {
     description = (
-      <>
-        This machine is no longer in your account. Pick where it runs from the
-        connection’s menu, under Runs on.
-      </>
+      <>No longer in your account: pick another place under Runs on.</>
     )
   }
 

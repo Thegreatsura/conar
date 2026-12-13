@@ -5,11 +5,38 @@ import { BadRequest } from '@tamery/shared/errors/http'
 import { Effect } from 'effect'
 
 import { Analytics } from '../analytics'
+import { Api } from '../api'
+import { machineIdentity } from '../machine/identity'
 import { pairings } from '../machine/pairings'
+import { sharedConnections } from '../machine/shared-connections'
 import { paint } from '../paint'
 
 const describe = ({ id, label }: { id: string; label: string }) =>
   `${paint.bold(label)} ${paint.dim(id)}`
+
+/** WARN(contract): A teammate Tamery no longer lets reach anything shared here, as one removed from the workspace, is left out; all stay when Tamery cannot answer. */
+export const getCurrentTeammates = Effect.fn(function* getCurrentTeammates() {
+  const api = yield* Api
+  const machineId = machineIdentity.saved()
+  const connectionIds = sharedConnections.list()
+  return yield* Effect.filter(
+    pairings.teammates(),
+    (teammate) =>
+      machineId
+        ? api.rpc
+            .GetTeammateAccess({
+              connectionIds,
+              machineId,
+              userId: teammate.id,
+            })
+            .pipe(
+              Effect.map((access) => access.length > 0),
+              Effect.orElseSucceed(() => true)
+            )
+        : Effect.succeed(true),
+    { concurrency: 'unbounded' }
+  )
+})
 
 export const teammates = Effect.fn(function* teammates(flags: {
   allow: string | null
@@ -18,6 +45,12 @@ export const teammates = Effect.fn(function* teammates(flags: {
   const removed = pairings.removedTeammates()
   const known = new Map(
     [...pairings.teammates(), ...removed].map(({ id, label }) => [id, label])
+  )
+  const listed = new Map(
+    [...(yield* getCurrentTeammates()), ...removed].map(({ id, label }) => [
+      id,
+      label,
+    ])
   )
   const isRemoved = new Set(removed.map(({ id }) => id))
   let toRemove: string[] = []
@@ -33,14 +66,14 @@ export const teammates = Effect.fn(function* teammates(flags: {
     toRemove = flags.remove ? [flags.remove] : []
     toAllow = flags.allow ? [flags.allow] : []
   } else {
-    if (known.size === 0) {
+    if (listed.size === 0) {
       log.info('No teammate runs queries through this computer.')
       return
     }
     if (!process.stdin.isTTY) {
       log.message(
         [
-          ...[...known].map(
+          ...[...listed].map(
             ([id, label]) =>
               `${describe({ id, label })}${isRemoved.has(id) ? ' (removed)' : ''}`
           ),
@@ -56,7 +89,7 @@ export const teammates = Effect.fn(function* teammates(flags: {
         initialValues: [...isRemoved],
         message:
           'Which teammates may not use this computer? Tamery lets the rest in on what you share.',
-        options: [...known].map(([value, label]) => ({ label, value })),
+        options: [...listed].map(([value, label]) => ({ label, value })),
         required: false,
       })
     )

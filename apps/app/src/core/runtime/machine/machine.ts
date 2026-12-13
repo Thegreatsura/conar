@@ -188,8 +188,7 @@ const findRoute = Effect.fn(function* findRoute(
   const link = yield* Effect.tryPromise({
     catch: () =>
       new PairingFailed({
-        message:
-          'Tamery could not look up how to reach the machine. Try again.',
+        message: 'Couldn’t reach Tamery. Try again.',
       }),
     try: () => rpc.GetMachineLink.call({ machineId }),
   })
@@ -203,12 +202,8 @@ const findRoute = Effect.fn(function* findRoute(
     })
   }
   if (!link?.publicKey) {
-    const localNetwork =
-      direct.failure instanceof MachineUnreachable && !window.electron
-        ? ' If it runs on this computer, allow local network access for this site in the browser’s settings.'
-        : ''
     return yield* new PairingFailed({
-      message: `Your other devices reach a machine only through its end-to-end encrypted link, which this one hasn’t opened. Update Tamery on that computer to the latest version and keep it running, then try again.${localNetwork}`,
+      message: 'Update Tamery on that computer to connect.',
     })
   }
   return {
@@ -395,7 +390,7 @@ export const machine = {
     const info = yield* ensureConnected(pairing)
     if (shared && info.protocol < MACHINE_PROTOCOL) {
       return yield* new PairingFailed({
-        message: 'Update the machine on that computer to let teammates use it.',
+        message: 'Update Tamery on that computer to share it.',
       })
     }
     yield* getPairedClient(pairing).ShareConnection({ connectionId, shared })
@@ -413,7 +408,7 @@ export const machine = {
   turnThisComputerOn: async () => {
     const account = await getThisComputerAccount()
     if (!window.electron || !account) {
-      throw new Error('Sign in to use this computer from your other devices.')
+      throw new Error('Sign in to share this computer.')
     }
     const status = await window.electron.machine.turnOn(account)
     if (status.turnedOff) {
